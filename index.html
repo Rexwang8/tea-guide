@@ -34,6 +34,13 @@
             z-index: 100;
             text-align: center;
             padding: 40px;
+            opacity: 1;
+            transition: opacity 1s ease-out;
+        }
+
+        #landing-hidden {
+            opacity: 0;
+            pointer-events: none;
         }
 
         #landing-blurb {
@@ -48,6 +55,8 @@
             background: #FFB74D;
             color: #1a1a1a;
             border: none;
+            display: inline-block;
+            width: fit-content;
             border-radius: 8px;
             padding: 16px 32px;
             font-size: 18px;
@@ -150,7 +159,11 @@
         <div id="landing-blurb">
             My heart goes out to the people across the globe that aim to explore tea drinking but don't know where to start
         </div>
-        <button id="start-button">I'm not here to help.</button>
+        <div id="landing-bottom">
+            I'm not here to help.
+        </div>
+        <button id="start-button">Hi Guys I'm new here! What tea should I buy?</button>
+        
     </div>
 
     <!-- SVG viewer -->
@@ -172,13 +185,18 @@
     <script>
         // Landing page → viewer transition
         document.getElementById("start-button").addEventListener("click", () => {
-            document.getElementById("landing").style.display = "none";
-            const viewer = document.getElementById("viewer");
-            viewer.style.display = "block";
-            const diagram = document.getElementById("diagram");
-            if (diagram.complete) {
+            document.getElementById("landing").style.opacity = 0;
+            document.getElementById("landing").style.pointerEvents = "none";
+            setTimeout(() => {
+                document.getElementById("landing").style.display = "none";
+                const viewer = document.getElementById("viewer");
+                viewer.style.display = "block";
+                viewer.style.opacity = 0;
+                viewer.style.transition = "opacity 0.8s ease-out";
+                viewer.offsetHeight;
+                viewer.style.opacity = 1;
                 resetView();
-            }
+            }, 800);
         });
 
         const viewer = document.getElementById("viewer");
