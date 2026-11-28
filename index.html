@@ -1,0 +1,306 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Tea Buying Guide</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            margin: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: Arial, sans-serif;
+            background: #ffffff;
+        }
+
+        #viewer {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            cursor: grab;
+            touch-action: none;
+            background: #ffffff;
+        }
+
+        #viewer.dragging {
+            cursor: grabbing;
+        }
+
+        #diagram {
+            display: block;
+            max-width: none;
+            transform-origin: 0 0;
+            user-select: none;
+            pointer-events: none;
+        }
+
+        #controls {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            display: flex;
+            gap: 6px;
+            padding: 6px;
+            background: rgba(255, 255, 255, 0.95);
+            border: 1px solid #ddd;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.12);
+            z-index: 10;
+        }
+
+        button {
+            width: 42px;
+            height: 42px;
+            border: none;
+            border-radius: 6px;
+            background: #f2f2f2;
+            font-size: 20px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #e2e2e2;
+        }
+
+        #zoom-level {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 55px;
+            font-size: 13px;
+            color: #444;
+        }
+
+        #instructions {
+            position: fixed;
+            top: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 8px 14px;
+            background: rgba(255,255,255,0.92);
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            color: #555;
+            font-size: 13px;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="viewer">
+        <img id="diagram" src="index.svg" alt="Tea Buying Guide">
+    </div>
+
+    <div id="instructions">
+        Scroll to zoom · Drag to pan · Pinch to zoom
+    </div>
+
+    <div id="controls">
+        <button id="zoom-out" title="Zoom out">−</button>
+        <span id="zoom-level">100%</span>
+        <button id="zoom-in" title="Zoom in">+</button>
+        <button id="reset" title="Reset view">⟲</button>
+    </div>
+
+    <script>
+        const viewer = document.getElementById("viewer");
+        const diagram = document.getElementById("diagram");
+        const zoomLevel = document.getElementById("zoom-level");
+
+        let scale = 1;
+        let x = 0;
+        let y = 0;
+
+        const MIN_SCALE = 0.05;
+        const MAX_SCALE = 10;
+
+        let pointers = new Map();
+        let dragStart = null;
+        let pinchStart = null;
+
+        function update() {
+            diagram.style.transform =
+                `translate(${x}px, ${y}px) scale(${scale})`;
+
+            zoomLevel.textContent = `${Math.round(scale * 100)}%`;
+        }
+
+        function zoomAt(factor, centerX, centerY) {
+            const newScale = Math.min(
+                MAX_SCALE,
+                Math.max(MIN_SCALE, scale * factor)
+            );
+
+            const rect = viewer.getBoundingClientRect();
+
+            const px = centerX - rect.left;
+            const py = centerY - rect.top;
+
+            const ratio = newScale / scale;
+
+            x = px - (px - x) * ratio;
+            y = py - (py - y) * ratio;
+
+            scale = newScale;
+            update();
+        }
+
+        function resetView() {
+            const rect = viewer.getBoundingClientRect();
+
+            scale = Math.min(
+                rect.width / diagram.naturalWidth,
+                rect.height / diagram.naturalHeight,
+                1
+            );
+
+            x = (rect.width - diagram.naturalWidth * scale) / 2;
+            y = (rect.height - diagram.naturalHeight * scale) / 2;
+
+            update();
+        }
+
+        diagram.addEventListener("load", resetView);
+
+        viewer.addEventListener("wheel", event => {
+            event.preventDefault();
+
+            const factor = event.deltaY < 0 ? 1.15 : 1 / 1.15;
+
+            zoomAt(factor, event.clientX, event.clientY);
+        }, { passive: false });
+
+        viewer.addEventListener("pointerdown", event => {
+            viewer.setPointerCapture(event.pointerId);
+            pointers.set(event.pointerId, {
+                x: event.clientX,
+                y: event.clientY
+            });
+
+            if (pointers.size === 1) {
+                dragStart = {
+                    pointerX: event.clientX,
+                    pointerY: event.clientY,
+                    x,
+                    y
+                };
+                pinchStart = null;
+            } else if (pointers.size === 2) {
+                const pts = [...pointers.values()];
+
+                pinchStart = {
+                    distance: Math.hypot(
+                        pts[0].x - pts[1].x,
+                        pts[0].y - pts[1].y
+                    ),
+                    scale,
+                    x,
+                    y,
+                    centerX: (pts[0].x + pts[1].x) / 2,
+                    centerY: (pts[0].y + pts[1].y) / 2
+                };
+
+                dragStart = null;
+            }
+
+            viewer.classList.add("dragging");
+        });
+
+        viewer.addEventListener("pointermove", event => {
+            if (!pointers.has(event.pointerId)) return;
+
+            pointers.set(event.pointerId, {
+                x: event.clientX,
+                y: event.clientY
+            });
+
+            if (pointers.size === 1 && dragStart) {
+                x = dragStart.x + event.clientX - dragStart.pointerX;
+                y = dragStart.y + event.clientY - dragStart.pointerY;
+                update();
+            }
+
+            if (pointers.size === 2 && pinchStart) {
+                const pts = [...pointers.values()];
+
+                const distance = Math.hypot(
+                    pts[0].x - pts[1].x,
+                    pts[0].y - pts[1].y
+                );
+
+                const centerX = (pts[0].x + pts[1].x) / 2;
+                const centerY = (pts[0].y + pts[1].y) / 2;
+
+                const newScale = Math.min(
+                    MAX_SCALE,
+                    Math.max(
+                        MIN_SCALE,
+                        pinchStart.scale * distance / pinchStart.distance
+                    )
+                );
+
+                const rect = viewer.getBoundingClientRect();
+                const px = pinchStart.centerX - rect.left;
+                const py = pinchStart.centerY - rect.top;
+                const ratio = newScale / pinchStart.scale;
+
+                x = centerX - rect.left - (px - pinchStart.x) * ratio;
+                y = centerY - rect.top - (py - pinchStart.y) * ratio;
+
+                scale = newScale;
+                update();
+            }
+        });
+
+        function endPointer(event) {
+            pointers.delete(event.pointerId);
+
+            if (pointers.size === 1) {
+                const remaining = [...pointers.values()][0];
+
+                dragStart = {
+                    pointerX: remaining.x,
+                    pointerY: remaining.y,
+                    x,
+                    y
+                };
+
+                pinchStart = null;
+            } else {
+                dragStart = null;
+                pinchStart = null;
+            }
+
+            if (pointers.size === 0) {
+                viewer.classList.remove("dragging");
+            }
+        }
+
+        viewer.addEventListener("pointerup", endPointer);
+        viewer.addEventListener("pointercancel", endPointer);
+
+        document.getElementById("zoom-in").addEventListener("click", () => {
+            const rect = viewer.getBoundingClientRect();
+            zoomAt(1.25, rect.left + rect.width / 2, rect.top + rect.height / 2);
+        });
+
+        document.getElementById("zoom-out").addEventListener("click", () => {
+            const rect = viewer.getBoundingClientRect();
+            zoomAt(1 / 1.25, rect.left + rect.width / 2, rect.top + rect.height / 2);
+        });
+
+        document.getElementById("reset").addEventListener("click", resetView);
+
+    </script>
+</body>
+</html>
